@@ -1,0 +1,227 @@
+openapi: 3.0.3
+info:
+  title: Property Condition Scoring API
+  version: "0.1.0"
+  description: >
+    Server API for submitting a property search, streaming per-property condition
+    analysis progress, reviewing scored results, and tuning the analysis prompt.
+    All endpoints are scoped to the caller's anonymous session cookie.
+servers:
+  - url: /api
+
+paths:
+  /searches:
+    post:
+      summary: Submit a new property search (FR-001, FR-002)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchFilters'
+      responses:
+        '201':
+          description: Search created and queued for analysis
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  searchId: { type: string, format: uuid }
+        '400':
+          description: Invalid or missing search criteria
+        '502':
+          description: Realtor data source unavailable (FR-011)
+    get:
+      summary: List past searches for the current session (US3, FR-013)
+      responses:
+        '200':
+          description: Search history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SearchSummary'
+
+  /searches/{searchId}:
+    get:
+      summary: Get a search and its ranked result set (FR-006, FR-007)
+      parameters:
+        - $ref: '#/components/parameters/SearchId'
+      responses:
+        '200':
+          description: Search with ranked properties
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchWithResults'
+        '404':
+          description: Search not found or not owned by this session
+
+  /searches/{searchId}/stream:
+    get:
+      summary: >
+        Server-Sent Events stream of analysis progress (FR-005). Emits one event per
+        property as it finishes (`property_scored` | `property_unscored` |
+        `property_failed`) and a final `search_complete` event.
+      parameters:
+        - $ref: '#/components/parameters/SearchId'
+      responses:
+        '200':
+          description: text/event-stream of progress events
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /searches/{searchId}/properties/{propertyId}:
+    get:
+      summary: Get one property's listing detail and condition assessment (US2, FR-008)
+      parameters:
+        - $ref: '#/components/parameters/SearchId'
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Property listing + assessment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyWithAssessment'
+        '404':
+          description: Property not found in this search
+
+  /admin/prompts:
+    get:
+      summary: List prompt templates, including which one is active
+      responses:
+        '200':
+          description: Prompt templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PromptTemplate'
+
+  /admin/prompts/{promptId}:
+    put:
+      summary: Update a prompt template's content and/or activate it
+      parameters:
+        - name: promptId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: { type: string }
+                isActive: { type: boolean }
+      responses:
+        '200':
+          description: Updated prompt template
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromptTemplate'
+
+components:
+  parameters:
+    SearchId:
+      name: searchId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    SearchFilters:
+      type: object
+      required: [location]
+      properties:
+        location: { type: string }
+        status: { type: string, enum: [for_sale, for_rent, sold] }
+        minPrice: { type: integer, nullable: true }
+        maxPrice: { type: integer, nullable: true }
+        minBeds: { type: integer, nullable: true }
+        maxBeds: { type: integer, nullable: true }
+        minBaths: { type: number, nullable: true }
+        minSqft: { type: integer, nullable: true }
+        maxSqft: { type: integer, nullable: true }
+        minLotSqft: { type: integer, nullable: true }
+        maxLotSqft: { type: integer, nullable: true }
+        minYearBuilt: { type: integer, nullable: true }
+        maxYearBuilt: { type: integer, nullable: true }
+        minGarage: { type: integer, nullable: true }
+        propertyTypes:
+          type: array
+          items: { type: string }
+        sort:
+          type: string
+          enum: [relevant, newest, price_asc, price_desc, sqft_desc, lot_desc]
+
+    SearchSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        location: { type: string }
+        status: { type: string, enum: [queued, in_progress, complete, failed] }
+        totalProperties: { type: integer }
+        completedCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    SearchWithResults:
+      allOf:
+        - $ref: '#/components/schemas/SearchSummary'
+        - type: object
+          properties:
+            properties:
+              type: array
+              description: Ordered worst-condition (highest score) first (FR-007)
+              items:
+                $ref: '#/components/schemas/PropertyWithAssessment'
+
+    PropertyWithAssessment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        addressLine: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        state: { type: string, nullable: true }
+        postalCode: { type: string, nullable: true }
+        price: { type: integer, nullable: true }
+        beds: { type: number, nullable: true }
+        baths: { type: number, nullable: true }
+        sqft: { type: integer, nullable: true }
+        lotSqft: { type: integer, nullable: true }
+        yearBuilt: { type: integer, nullable: true }
+        primaryPhotoUrl: { type: string, nullable: true }
+        photoUrls:
+          type: array
+          items: { type: string }
+        description: { type: string, nullable: true }
+        listUrl: { type: string, nullable: true }
+        assessment:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: [queued, processing, scored, unscored, failed]
+            score: { type: integer, minimum: 0, maximum: 100, nullable: true }
+            rationale: { type: string, nullable: true }
+            unscoredReason: { type: string, nullable: true }
+
+    PromptTemplate:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        content: { type: string }
+        isActive: { type: boolean }
+        updatedAt: { type: string, format: date-time }
