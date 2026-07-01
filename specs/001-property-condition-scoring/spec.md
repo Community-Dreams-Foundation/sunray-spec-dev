@@ -12,8 +12,11 @@
 
 ### Session 2026-07-01
 
-- Q: How should search history be scoped to a user? → A: Anonymous session-based (no login/accounts) — this is a prototype.
+- Q: How should search history be scoped to a user? → A: Anonymous session-based (no login/accounts) — this is a prototype. **(Superseded below — see "Should search history be scoped per user/session, or shared?")**
 - Q: What scale should the condition score use when ranking properties? → A: Numeric 0–100 (higher = worse condition).
+- Q: Must properties within a search be analyzed strictly one at a time, or can several be analyzed at once? → A: Each property's score is independent of every other property's, so the system may analyze a bounded number of properties concurrently rather than strictly one at a time.
+- Q: Should search history be scoped per user/session, or shared? → A: There is no user-specific concept at all — search history is a single shared list of searches and results, not scoped to a session or account. This supersedes the earlier "anonymous session-based" answer above.
+- Q: When an operator edits the analysis prompt, which searches are affected? → A: Only searches started after the edit; a search already in progress or already completed keeps using whatever prompt was active when it started.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -71,23 +74,47 @@ displayed.
 
 ### User Story 3 - Revisit a past search (Priority: P3)
 
-A user who ran a search previously wants to come back later and see the same ranked
-results again without re-running the search or re-paying the cost of re-analyzing every
-property.
+A user wants to come back later and see the ranked results of a search that was run
+previously — by them or anyone else using the app — without re-running the search or
+re-paying the cost of re-analyzing every property.
 
 **Why this priority**: Useful for comparing candidates over time, but the product is
 still valuable within a single session even without this.
 
 **Independent Test**: Can be tested by running a search, navigating away, then returning
-via a search history list and confirming the same ranked results reappear unchanged.
+via the search history list and confirming the same ranked results reappear unchanged.
 
 **Acceptance Scenarios**:
 
-1. **Given** a user has completed one or more searches, **When** they open their search
-   history, **Then** they see a list of their past searches (criteria and date).
-2. **Given** a user selects a past search from their history, **When** the results page
+1. **Given** one or more searches have been run, **When** a user opens the search
+   history, **Then** they see a list of past searches (criteria and date).
+2. **Given** a user selects a past search from the history, **When** the results page
    loads, **Then** it shows the same ranked property list and scores produced by that
    original search.
+
+---
+
+### User Story 4 - Tune the property-analysis prompt (Priority: P4)
+
+An operator wants to adjust the instructions used to analyze property condition — for
+example, to weigh a certain type of damage more heavily — so future searches benefit
+from improved guidance, without needing a code change or redeploy.
+
+**Why this priority**: Improves analysis quality over time, but the product is fully
+usable without it — new searches already work against a reasonable default prompt.
+
+**Independent Test**: Can be tested by editing the prompt's content, running a new
+search, and confirming its properties are analyzed using the updated instructions,
+while a search already in progress or already completed remains unaffected.
+
+**Acceptance Scenarios**:
+
+1. **Given** an operator is viewing the current analysis prompt, **When** they edit its
+   content and save, **Then** the change is stored and takes effect for searches
+   started afterward.
+2. **Given** a search was already in progress or already completed before a prompt
+   edit, **When** anyone views that search's results, **Then** they are unchanged —
+   still reflecting the prompt that was active when that search began.
 
 ---
 
@@ -116,8 +143,10 @@ via a search history list and confirming the same ranked results reappear unchan
   and, optionally, price range, property type, bedrooms, bathrooms, and lot size.
 - **FR-002**: System MUST retrieve property listings matching the submitted search
   criteria from the Realtor property data source.
-- **FR-003**: System MUST process each property returned by a search individually,
-  analyzing its available photos and description to assess physical condition.
+- **FR-003**: System MUST analyze each property returned by a search independently of
+  every other property's analysis; the system MAY analyze a bounded number of
+  properties at the same time rather than strictly one at a time, since one property's
+  score never depends on another's.
 - **FR-004**: System MUST assign each analyzed property a numeric condition score from
   0 to 100, where 0 represents the best possible condition and 100 represents the worst
   (most distressed) condition.
@@ -139,17 +168,23 @@ via a search history list and confirming the same ranked results reappear unchan
   to the property data source being unavailable or returning an error.
 - **FR-012**: System MUST persist each completed search along with its criteria and
   ranked results.
-- **FR-013**: System MUST let a user view a list of their own past searches and reopen
-  the saved, ranked results for any of them without re-running the search.
-- **FR-014**: System MUST scope search history to an anonymous session (e.g., tied to
-  the visitor's browser) rather than requiring a login or user account.
+- **FR-013**: System MUST let a user view a list of past searches and reopen the saved,
+  ranked results for any of them without re-running the search.
+- **FR-014**: System MUST NOT require a login or user account, and MUST NOT scope
+  searches or their results to an individual user or session — search history is a
+  single shared list visible to anyone using the app.
+- **FR-015**: System MUST let an operator view and edit the instructions (prompt) used
+  to analyze property condition.
+- **FR-016**: System MUST apply an edited prompt only to searches started after the
+  edit; a search already in progress or already completed MUST continue to reflect the
+  prompt that was active when that search started.
 
 ### Key Entities
 
-- **Search**: A user-submitted request to find properties, defined by its criteria
-  (location, and optional price range, property type, bedrooms, bathrooms, lot size),
-  the date it was run, its current status (in progress / complete / failed), and the
-  anonymous session it belongs to.
+- **Search**: A submitted request to find properties, defined by its criteria (location,
+  and optional price range, property type, bedrooms, bathrooms, lot size), the date it
+  was run, and its current status (in progress / complete / failed). Not owned by or
+  scoped to any individual user or session.
 - **Property Listing**: A single property returned by a search, including its address,
   price, listing photos, and text description, sourced from the Realtor property data
   source.
@@ -159,6 +194,10 @@ via a search history list and confirming the same ranked results reappear unchan
   what drove that score.
 - **Search Result Set**: The ordered collection of property listings and their condition
   assessments belonging to one search, ranked from worst condition to best.
+- **Prompt Template**: The instructions given to the analysis process for scoring
+  property condition. Exactly one is active at a time; each search records which one
+  was active when it started, so edits only ever affect searches started afterward
+  (FR-016).
 
 ## Success Criteria *(mandatory)*
 
@@ -176,6 +215,8 @@ via a search history list and confirming the same ranked results reappear unchan
   results to what was originally produced, without re-submitting the search.
 - **SC-006**: 90% of first-time users can go from entering search criteria to viewing
   ranked results without needing outside help or documentation.
+- **SC-007**: An operator can edit the analysis prompt and see the change reflected in
+  the very next search's results, with no code deployment required.
 
 ## Assumptions
 
@@ -188,8 +229,11 @@ via a search history list and confirming the same ranked results reappear unchan
 - Condition assessment relies solely on the photos and text description present in the
   property listing itself — no on-site inspection, third-party inspection reports, or
   other external data sources are used.
-- Search history is scoped per user/session; the exact mechanism for identifying a user
-  across visits (e.g., account vs. anonymous session) is an implementation detail left
-  to the planning phase.
+- Search history and results are not scoped to any individual user or session — the
+  application has a single shared list of past searches visible to anyone using it,
+  consistent with this being a single-instance prototype with no accounts.
 - A single search is expected to return a typical residential result set (on the order
   of tens of properties), not an unbounded or paginated-at-scale volume.
+- Properties within a search may be analyzed concurrently, in a bounded batch, rather
+  than strictly one at a time, since each property's condition assessment is
+  independent of every other property's.

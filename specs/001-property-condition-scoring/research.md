@@ -68,22 +68,44 @@ schema DSL, a build step) for a project explicitly scoped as a minimal demo; raw
 or the `sqlite3` package with hand-written SQL strings — rejected in favor of Drizzle's
 typed query builder, which reduces a common class of bugs with comparable simplicity.
 
-## 5. Queue / sequential processing mechanism
+**Constitution note (Principle II)**: `better-sqlite3` is synchronous by design, which
+`/speckit-analyze` flagged as a literal tension with the Technology Constraint that
+agent-orchestration code use async I/O rather than synchronous blocking calls. This is
+accepted as a justified exception, not a violation: each call is a single-row local-disk
+write taking well under a millisecond, negligible next to the seconds-scale latency of
+the LLM calls it's interleaved with in `propertyQueue.ts`. Principle II's own text scopes
+the async requirement to the agent's "core work (task execution, tool calls,
+external/API requests)" — bookkeeping writes for progress tracking are not that core
+work. If profiling ever shows otherwise, an async SQLite path (e.g., `node:sqlite`'s
+promise API) is the fallback.
+
+## 5. Queue / bounded-concurrency processing mechanism
 
 **Decision**: No external queue broker. Each `Search` owns a list of `PropertyListing`
-rows; an in-process async function processes them one at a time, updating each row's
+rows; an in-process async runner processes them with a small bounded concurrency limit
+(e.g., up to 4 properties analyzed at once, configurable), updating each row's
 `ConditionAssessment` status (`queued` → `processing` → `scored`/`unscored`/`failed`) in
-SQLite as it goes, and emits progress events consumed by the SSE stream endpoint.
+SQLite as each one finishes, and emitting progress events consumed by the SSE stream
+endpoint.
 
-**Rationale**: The spec only requires strictly sequential, one-at-a-time processing with
-visible progress — not distributed workers or retry-at-scale. A DB-status-backed runner
-is a well-understood, simple pattern ("job as a database row") that meets this without
-adding Redis/BullMQ/other infrastructure a single-instance prototype doesn't need
-(constitution Principle IV), while still being async/non-blocking (Principle II).
+**Rationale**: Per spec FR-003, each property's condition score is independent of every
+other property's, so there is no correctness reason to force strict one-at-a-time
+processing — only a resource-usage reason (bounding concurrent model calls). Bounded
+concurrency directly addresses the feasibility risk identified during `/speckit-analyze`
+(strict serial processing risked missing spec SC-002's 5-minute/20-property target if
+per-property model latency is high) while still being a simple, well-understood pattern
+("job as a database row") that avoids adding Redis/BullMQ/other infrastructure a
+single-instance prototype doesn't need (constitution Principle IV), and remains
+async/non-blocking (Principle II).
 
-**Alternatives considered**: BullMQ + Redis — rejected as unnecessary infrastructure for
-a single-server prototype; a simple in-memory array with no persistence — rejected
-because progress and results must survive a page reload/revisit (spec US3, FR-012/013).
+**Alternatives considered**: Strict one-at-a-time processing — rejected after
+`/speckit-analyze` flagged it as a timing risk against SC-002, and the spec clarified
+concurrency is acceptable since scores are independent; BullMQ + Redis — rejected as
+unnecessary infrastructure for a single-server prototype; unbounded concurrency (fire
+all properties at once) — rejected to avoid bursting past model-provider rate limits and
+to keep the progress indicator meaningfully incremental; a simple in-memory array with
+no persistence — rejected because progress and results must survive a page
+reload/revisit (spec US3, FR-012/013).
 
 ## 6. Progress delivery to the browser
 
@@ -117,28 +139,44 @@ require a redeploy/restart to tune, defeating the point of an admin UI; per-prop
 live prompt lookup — rejected to avoid a single search having inconsistent scoring
 criteria partway through if an admin edits the prompt while it's running.
 
-## 8. Anonymous session identity
+## 8. No user or session scoping
 
-**Decision**: A signed, HTTP-only session cookie (a random session ID) set on first
-visit, with no login/password flow. All `Search` rows store the owning session ID.
+**Decision**: No accounts, no login, and no session-identity mechanism at all. Search
+history is a single shared list — every `Search` is visible to anyone using the app,
+with no ownership field.
 
-**Rationale**: Matches the spec clarification directly (anonymous session-based history,
-no accounts, prototype scope).
+**Rationale**: A later clarification session (post `/speckit-analyze`) resolved that
+there is no user-specific concept in this product at all — "only search and results."
+This further simplifies an earlier decision (an anonymous session cookie) that turned
+out to be unnecessary scope for a single-instance prototype.
 
-**Alternatives considered**: Full auth (email/password or OAuth) — explicitly rejected
-during clarification as out of scope for this prototype.
+**Alternatives considered**: Anonymous session cookie scoping — this was the original
+decision, superseded once the spec clarified no per-user/session distinction is needed;
+full auth (email/password or OAuth) — rejected even earlier as out of scope for this
+prototype.
 
 ## 9. Testing approach
 
-**Decision**: Vitest for unit tests (Realtor client normalization, chain prompt/schema
-wiring, queue state transitions, repository functions) and integration tests (Route
-Handlers against an in-memory/temp SQLite file).
+**Decision**: Vitest, used test-first (TDD): for each implementation task, a small,
+focused test is written and confirmed failing before the implementation is written to
+pass it. Coverage targets the modules where a silent bug is most likely and most costly
+— Realtor client normalization, `propertyConditionChain`'s structured-output schema,
+`propertyQueue`'s state transitions and concurrency bound, and repository
+functions/route handlers (via an in-memory/temp SQLite file) — not exhaustive
+edge-case coverage of every module.
 
 **Rationale**: Vitest is fast, TypeScript-native, and the current de facto standard for
 Next.js projects, minimizing configuration compared to Jest in an ESM/TS codebase.
+TDD was requested explicitly, scoped to "not intensely complex" tests — i.e., a small
+test per unit of behavior rather than exhaustive test suites, keeping with constitution
+Principle IV (demonstration-scope simplicity) while still catching regressions in the
+modules most prone to silent failure (LLM output parsing, queue concurrency).
 
 **Alternatives considered**: Jest — rejected only because it needs more ESM/TS
-configuration for an equivalent setup; both are otherwise reasonable and stable choices.
+configuration for an equivalent setup; a full test-everything suite (contract tests per
+endpoint, exhaustive edge-case matrices) — rejected as disproportionate to a prototype's
+scope; tests-after (write code first, backfill tests) — rejected per the explicit TDD
+request.
 
 ## 10. Styling
 

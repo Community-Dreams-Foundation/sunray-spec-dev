@@ -37,3 +37,9 @@
 - "Realtor GraphQL API" is named in Assumptions as the chosen external data vendor
   (a business/scope decision the user specified directly), not as an implementation
   detail like a language or framework — left in intentionally.
+- 2026-07-01 (second clarification session, post `/speckit-analyze`): three findings
+  from cross-artifact analysis were resolved directly in spec.md — bounded-concurrency
+  analysis (FR-003), removal of per-user/session scoping in favor of a single shared
+  search history (FR-013/FR-014), and a new formalized User Story 4 + FR-015/FR-016 for
+  admin prompt tuning (previously only existed in plan.md/tasks.md with no spec
+  backing). All checklist items still pass after these edits.

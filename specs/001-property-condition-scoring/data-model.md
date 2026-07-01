@@ -5,12 +5,13 @@ in TypeScript/Drizzle-ish form; exact column types are finalized during implemen
 
 ## Search
 
-Represents one user-submitted query (spec: **Search** entity, FR-001, FR-002, FR-012).
+Represents one submitted query (spec: **Search** entity, FR-001, FR-002, FR-012). Not
+owned by or scoped to any user/session — search history is a single shared list
+(FR-014).
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `id` | string (uuid), PK | |
-| `sessionId` | string, indexed | Anonymous session that owns this search (FR-014) |
 | `location` | string | Required search input (FR-001) |
 | `filters` | JSON | Optional filters actually submitted: price range, property type(s), beds, baths, sqft range, lot size range, year built range, garage, listing status, sort — mirrors the Realtor API's `RawFilters` shape |
 | `status` | enum: `queued` \| `in_progress` \| `complete` \| `failed` | Overall search status |
@@ -62,7 +63,7 @@ entity, FR-003, FR-004, FR-009).
 | `propertyListingId` | string, FK → PropertyListing, unique | 1:1 with the listing |
 | `promptTemplateId` | string, FK → PromptTemplate | Which prompt version produced this result |
 | `modelIdentifier` | string | Which configured chat model produced this result (from `lib/langchain/models.ts`) |
-| `status` | enum: `queued` \| `processing` \| `scored` \| `unscored` \| `failed` | Doubles as this property's position in the queue (see research.md §5) |
+| `status` | enum: `queued` \| `processing` \| `scored` \| `unscored` \| `failed` | Tracks this property's place in the bounded-concurrency queue (see research.md §5) |
 | `score` | integer 0–100, nullable | Set only when `status = scored`; 0 = best condition, 100 = worst (FR-004) |
 | `rationale` | text, nullable | Set when `status = scored`; explains the score (FR-008) |
 | `unscoredReason` | string, nullable | Set when `status = unscored` (e.g., "no photos or description available") (FR-009) |
@@ -80,8 +81,8 @@ messaging.
 
 ## PromptTemplate
 
-The tunable prompt driving property analysis (spec is silent here; this entity exists
-to satisfy the admin-UI requirement from the plan input).
+The tunable prompt driving property analysis (spec: **Prompt Template** entity,
+FR-015, FR-016, User Story 4).
 
 | Field | Type | Notes |
 |-------|------|-------|

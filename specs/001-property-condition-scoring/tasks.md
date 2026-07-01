@@ -9,21 +9,24 @@ description: "Task list for Property Condition Scoring"
 
 **Prerequisites**: plan.md, spec.md, data-model.md, contracts/openapi.yaml, research.md, quickstart.md (all present)
 
-**Tests**: Not explicitly requested in spec.md, so no dedicated test-writing tasks are
-included. `research.md` §9 already selects Vitest as the testing tool for when tests are
-added; Setup wires it up (T004) so it's ready to use.
+**Tests**: TDD is used (per project decision, recorded in research.md §9): each
+non-trivial module gets one small, focused failing test before its implementation task.
+Tests are intentionally lightweight — one file per module, not exhaustive edge-case
+matrices. Purely presentational UI pages and thin passthrough wiring are not
+test-first; they're validated manually via `quickstart.md`.
 
-**Organization**: Tasks are grouped by user story from spec.md (US1–US3). A fourth group
-(US4) covers the admin prompt-tuning capability, which was introduced during `/speckit-plan`
-from the user's implementation request rather than being one of spec.md's numbered
-priorities — it is treated the same way (its own independently testable increment) for
-task-tracking purposes, and depends only on the Foundational phase, not on US1–US3.
+**Organization**: Tasks are grouped by user story from spec.md. All four user stories
+(US1–US4) are now backed by spec.md — User Story 4 (admin prompt tuning) was formalized
+into the spec during a later `/speckit-clarify` session after originally being a
+plan-only addition.
 
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
 - **[Story]**: Which user story this task belongs to (US1, US2, US3, US4)
 - Paths are relative to the repository root (single Next.js project — see plan.md)
+- "Write a failing test... / Implement ... to make it pass" pairs are TDD red→green
+  steps: do not skip the red step even though it feels redundant for simple modules.
 
 ---
 
@@ -31,46 +34,49 @@ task-tracking purposes, and depends only on the Foundational phase, not on US1�
 
 **Purpose**: Project initialization per plan.md's Technical Context and structure
 
-- [ ] T001 Initialize the Next.js (App Router, TypeScript) project structure — create
+- [X] T001 Initialize the Next.js (App Router, TypeScript) project structure — create
       `app/`, `lib/`, `tests/`, `data/` directories, `next.config.ts`, `tsconfig.json`
       at the repository root
-- [ ] T002 Initialize `package.json` with core dependencies: `next`, `react`,
+- [X] T002 Initialize `package.json` with core dependencies: `next`, `react`,
       `react-dom`, `typescript`, `@langchain/core`, `@langchain/openai`, `drizzle-orm`,
-      `better-sqlite3`, `drizzle-kit`, `zod`
-- [ ] T003 [P] Configure Tailwind CSS: `tailwind.config.ts`, `postcss.config.js`,
-      `app/globals.css`
-- [ ] T004 [P] Configure Vitest (`vitest.config.ts`) and add `dev`/`build`/`db:migrate`/
-      `test` scripts to `package.json`
-- [ ] T005 [P] Create `.env.example` documenting `MODEL_PROVIDER`, `OPENAI_API_KEY`,
-      `SESSION_SECRET`
-- [ ] T006 [P] Update `.gitignore` to exclude `data/app.db` and `.env`
+      `better-sqlite3`, `drizzle-kit`, `zod`, `vitest`
+- [X] T003 [P] Configure Tailwind CSS: `postcss.config.mjs`, `app/globals.css`
+      (Tailwind v4 is CSS-config-first — no `tailwind.config.ts` needed)
+- [X] T004 [P] Configure Vitest (`vitest.config.ts`) and add `dev`/`build`/`db:migrate`/
+      `test` scripts to `package.json` — this must work before any TDD task below can
+      run its red step
+- [X] T005 [P] Create `.env.example` documenting `MODEL_PROVIDER`, `OPENAI_API_KEY`
+- [X] T006 [P] Update `.gitignore` to exclude `data/app.db` and `.env`
 
 ---
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
-**Purpose**: Core infrastructure every user story depends on
+**Purpose**: Core infrastructure every user story depends on. There is no session or
+user-identity module anywhere — search history is a single shared list (spec FR-014).
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T007 Define the Drizzle schema for `searches`, `property_listings`,
-      `condition_assessments`, and `prompt_templates` in `lib/db/schema.ts` per
-      `data-model.md`
-- [ ] T008 Implement the SQLite connection (`better-sqlite3`) and Drizzle client in
+- [X] T007 Define the Drizzle schema for `searches` (no owner/session field),
+      `property_listings`, `condition_assessments`, and `prompt_templates` in
+      `lib/db/schema.ts` per `data-model.md`
+- [X] T008 Implement the SQLite connection (`better-sqlite3`) and Drizzle client in
       `lib/db/client.ts`, plus `drizzle.config.ts`
-- [ ] T009 Generate and run the initial migration creating `data/app.db`
+- [X] T009 Generate and run the initial migration creating `data/app.db`
       (`npm run db:migrate`)
-- [ ] T010 [P] Implement repository functions for Search, PropertyListing,
-      ConditionAssessment, and PromptTemplate CRUD in `lib/db/repository.ts`
-- [ ] T011 [P] Seed a default, active `PromptTemplate` row via a seed script in
+- [X] T010 [P] Write failing unit tests for Search/PropertyListing/ConditionAssessment/
+      PromptTemplate CRUD (against a temp SQLite file) in `tests/unit/repository.test.ts`
+- [X] T011 [P] Implement repository functions in `lib/db/repository.ts` to make T010
+      pass
+- [X] T012 [P] Seed a default, active `PromptTemplate` row via a seed script in
       `lib/db/seed.ts` so scoring works out of the box (research.md §7)
-- [ ] T012 [P] Implement the anonymous session-cookie helper (get-or-create session id,
-      HTTP-only cookie) in `lib/session.ts`
-- [ ] T013 [P] Port the Realtor GraphQL client from the provided snippet into
-      `lib/realtor/client.server.ts` and `lib/realtor/types.ts`
-- [ ] T014 [P] Implement the LangChain chat-model provider registry (env-driven
+- [X] T013 [P] Write a failing unit test for Realtor listing normalization in
+      `tests/unit/realtor.client.test.ts`
+- [X] T014 [P] Port the Realtor GraphQL client from the provided snippet into
+      `lib/realtor/client.server.ts` and `lib/realtor/types.ts` to make T013 pass
+- [X] T015 [P] Implement the LangChain chat-model provider registry (env-driven
       selection behind a `BaseChatModel` interface) in `lib/langchain/models.ts`
-- [ ] T015 [P] Build the shared app shell/layout with Tailwind globals and a nav
+- [X] T016 [P] Build the shared app shell/layout with Tailwind globals and a nav
       (Search link) in `app/layout.tsx`
 
 **Checkpoint**: Foundation ready — user story implementation can now begin.
@@ -80,8 +86,8 @@ task-tracking purposes, and depends only on the Foundational phase, not on US1�
 ## Phase 3: User Story 1 - Search and rank properties by condition (Priority: P1) 🎯 MVP
 
 **Goal**: Submit a location + filters search, fetch listings from Realtor, analyze each
-one's condition through LangChain, and show them ranked worst-condition-first as they
-complete.
+one's condition through LangChain with bounded concurrency (spec FR-003 — scores are
+independent per property), and show them ranked worst-condition-first as they complete.
 
 **Independent Test**: Submit a search for a location and confirm a results page appears
 listing properties in descending order of condition score, with already-scored
@@ -89,32 +95,43 @@ properties visible before the whole batch finishes.
 
 ### Implementation for User Story 1
 
-- [ ] T016 [P] [US1] Define the Zod schema for search filters (location required;
-      optional price/beds/baths/sqft/lot/year ranges, garage, property types, sort) in
-      `lib/validation/searchFilters.ts`, mirroring the Realtor `RawFilters` shape
-- [ ] T017 [US1] Implement `propertyConditionChain` (prompt + active model + Zod
-      structured-output schema for `{score, rationale}` or `{unscored, reason}`) in
-      `lib/langchain/propertyConditionChain.ts`
-- [ ] T018 [US1] Implement the active-prompt-template loader in
+- [X] T017 [P] [US1] Write a failing unit test for the search-filters validation
+      schema (location required; optional ranges/enums) in
+      `tests/unit/searchFilters.test.ts`
+- [X] T018 [US1] Implement the Zod schema in `lib/validation/searchFilters.ts`,
+      mirroring the Realtor `RawFilters` shape, to make T017 pass
+- [X] T019 [P] [US1] Write a failing unit test for `propertyConditionChain`'s
+      structured-output schema — asserts a `{score 0-100, rationale}` or
+      `{unscored: true, reason}` shape — in `tests/unit/propertyConditionChain.test.ts`
+- [X] T020 [US1] Implement `propertyConditionChain` (prompt + active model + Zod
+      structured-output schema) in `lib/langchain/propertyConditionChain.ts` to make
+      T019 pass
+- [X] T021 [US1] Implement the active-prompt-template loader in
       `lib/langchain/prompts.ts` (reads the active `PromptTemplate` via the repository
-      once per search, per research.md §7)
-- [ ] T019 [US1] Implement the sequential queue runner in `lib/queue/propertyQueue.ts`
-      (processes `PropertyListing` rows one at a time, updates each
-      `ConditionAssessment`'s status/score/rationale/unscoredReason, emits progress
-      events)
-- [ ] T020 [US1] Implement `POST /api/searches` in `app/api/searches/route.ts`
-      (validate filters with T016's schema, call the Realtor client, persist `Search` +
-      `PropertyListing` rows, start the queue, mark the search `failed` with a clear
-      reason if the Realtor call itself errors — FR-011)
-- [ ] T021 [US1] Implement `GET /api/searches/[searchId]` in
-      `app/api/searches/[searchId]/route.ts` (return the search plus its joined,
-      worst-first-ranked result set — FR-007)
-- [ ] T022 [US1] Implement the `GET /api/searches/[searchId]/stream` SSE endpoint in
+      once per search, per research.md §7 and spec FR-016)
+- [X] T022 [P] [US1] Write a failing unit test for `propertyQueue`'s state transitions
+      (`queued`→`processing`→`scored`/`unscored`/`failed`) and its bounded-concurrency
+      limit (no more than N in-flight at once) in `tests/unit/propertyQueue.test.ts`
+- [X] T023 [US1] Implement the bounded-concurrency queue runner in
+      `lib/queue/propertyQueue.ts` to make T022 pass
+- [X] T024 [P] [US1] Write a failing integration test for `POST /api/searches`
+      (validation error path, successful persistence, Realtor-failure → `failed`
+      status per FR-011) in `tests/integration/searches.post.test.ts`
+- [X] T025 [US1] Implement `POST /api/searches` in `app/api/searches/route.ts` to make
+      T024 pass (validate with T018's schema, call the Realtor client, persist `Search`
+      + `PropertyListing` rows, start the queue)
+- [X] T026 [P] [US1] Write a failing integration test for `GET /api/searches/[searchId]`
+      asserting worst-first ordering with unscored properties last (FR-007, FR-009) in
+      `tests/integration/searches.get.test.ts`
+- [X] T027 [US1] Implement `GET /api/searches/[searchId]` in
+      `app/api/searches/[searchId]/route.ts` to make T026 pass
+- [X] T028 [US1] Implement the `GET /api/searches/[searchId]/stream` SSE endpoint in
       `app/api/searches/[searchId]/stream/route.ts`, streaming `propertyQueue` progress
-      events to the client
-- [ ] T023 [P] [US1] Build the search form page in `app/page.tsx` (location required
+      events (verified manually via `quickstart.md` Scenario 1 — SSE streaming isn't
+      given a dedicated automated test, kept lightweight per the TDD scope)
+- [X] T029 [P] [US1] Build the search form page in `app/page.tsx` (location required
       plus the full filter set, submitting redirects to `/searches/[searchId]`)
-- [ ] T024 [US1] Build the results page in `app/searches/[searchId]/page.tsx`
+- [X] T030 [US1] Build the results page in `app/searches/[searchId]/page.tsx`
       (subscribe to the SSE stream, live-render the ranked list with a progress
       indicator, show a zero-results message per FR-010, show a search-failed message
       per FR-011)
@@ -135,13 +152,15 @@ and confirm the explanation is shown.
 
 ### Implementation for User Story 2
 
-- [ ] T025 [P] [US2] Implement
-      `GET /api/searches/[searchId]/properties/[propertyId]` in
-      `app/api/searches/[searchId]/properties/[propertyId]/route.ts`
-- [ ] T026 [US2] Build the property detail page in
+- [X] T031 [P] [US2] Write a failing integration test for
+      `GET /api/searches/[searchId]/properties/[propertyId]` (scored and unscored
+      cases) in `tests/integration/property.test.ts`
+- [X] T032 [US2] Implement the route in
+      `app/api/searches/[searchId]/properties/[propertyId]/route.ts` to make T031 pass
+- [X] T033 [US2] Build the property detail page in
       `app/searches/[searchId]/properties/[propertyId]/page.tsx` (photos, description,
       address, price, score + rationale, or the unscored reason — FR-008/FR-009)
-- [ ] T027 [US2] Link each property row on the results page to its detail page in
+- [X] T034 [US2] Link each property row on the results page to its detail page in
       `app/searches/[searchId]/page.tsx`
 
 **Checkpoint**: User Story 2 is independently testable alongside User Story 1.
@@ -150,45 +169,52 @@ and confirm the explanation is shown.
 
 ## Phase 5: User Story 3 - Revisit a past search (Priority: P3)
 
-**Goal**: Let a user see a list of their own past searches and reopen the saved, ranked
+**Goal**: Let anyone see the shared list of past searches and reopen the saved, ranked
 results for any of them without re-running the search.
 
-**Independent Test**: Run a search, navigate away, then return via a search history
+**Independent Test**: Run a search, navigate away, then return via the search history
 list and confirm the same ranked results reappear unchanged.
 
 ### Implementation for User Story 3
 
-- [ ] T028 [US3] Add a `GET` handler (list past searches for the current session) to
-      `app/api/searches/route.ts`, alongside the existing `POST` handler
-- [ ] T029 [US3] Build the search history page in `app/searches/page.tsx` (list past
+- [X] T035 [P] [US3] Write a failing integration test for `GET /api/searches` (lists
+      all past searches, no filtering by any owner) in
+      `tests/integration/searches.list.test.ts`
+- [X] T036 [US3] Add the `GET` handler to `app/api/searches/route.ts`, alongside the
+      existing `POST` handler, to make T035 pass
+- [X] T037 [US3] Build the search history page in `app/searches/page.tsx` (list past
       searches with criteria/date, linking into each one's results page — FR-013)
-- [ ] T030 [P] [US3] Add a "History" navigation link to the app shell in
+- [X] T038 [P] [US3] Add a "History" navigation link to the app shell in
       `app/layout.tsx`
 
-**Checkpoint**: All three of spec.md's user stories (US1–US3) are independently
-functional.
+**Checkpoint**: All three of spec.md's original user stories (US1–US3) are
+independently functional.
 
 ---
 
-## Phase 6: User Story 4 - Tune the property-analysis prompt (Priority: P4, plan-level addition)
+## Phase 6: User Story 4 - Tune the property-analysis prompt (Priority: P4)
 
 **Goal**: Let an operator edit the prompt driving property condition analysis from an
-admin page, without a redeploy.
+admin page; changes apply only to searches started afterward (FR-016).
 
 **Independent Test**: Edit the active prompt's content, run a new search, and confirm
 that search's assessments record the prompt template active when it started and reflect
-the updated instructions.
+the updated instructions, while an already-completed search is unaffected.
 
 ### Implementation for User Story 4
 
-- [ ] T031 [P] [US4] Implement `GET /api/admin/prompts` in
-      `app/api/admin/prompts/route.ts` (list templates and which one is active)
-- [ ] T032 [P] [US4] Implement `PUT /api/admin/prompts/[promptId]` in
+- [X] T039 [P] [US4] Write a failing integration test for
+      `GET /api/admin/prompts` and `PUT /api/admin/prompts/[promptId]` — covering
+      "activating one deactivates all others" and "editing doesn't retroactively change
+      already-started searches" (FR-016) — in `tests/integration/adminPrompts.test.ts`
+- [X] T040 [P] [US4] Implement `GET /api/admin/prompts` in
+      `app/api/admin/prompts/route.ts` to make the relevant half of T039 pass
+- [X] T041 [US4] Implement `PUT /api/admin/prompts/[promptId]` in
       `app/api/admin/prompts/[promptId]/route.ts` (update content and/or activate,
-      deactivating all other templates transactionally)
-- [ ] T033 [US4] Build the admin prompts page in `app/admin/prompts/page.tsx` (list,
+      deactivating all other templates transactionally) to make T039 pass
+- [X] T042 [US4] Build the admin prompts page in `app/admin/prompts/page.tsx` (list,
       edit, and activate templates)
-- [ ] T034 [US4] Add an "Admin" navigation link to the app shell in `app/layout.tsx`
+- [X] T043 [US4] Add an "Admin" navigation link to the app shell in `app/layout.tsx`
 
 **Checkpoint**: Admin prompt tuning is independently testable.
 
@@ -198,13 +224,36 @@ the updated instructions.
 
 **Purpose**: Improvements that affect multiple user stories
 
-- [ ] T035 [P] Add not-found handling for invalid `searchId`/`propertyId` in
-      `app/searches/[searchId]/not-found.tsx` and
-      `app/searches/[searchId]/properties/[propertyId]/not-found.tsx`
-- [ ] T036 [P] Write `README.md` with setup/run instructions at the repository root
-- [ ] T037 Code structure/naming review pass across `lib/` and `app/` against
-      constitution Principle V (module boundaries, naming, no god-files)
-- [ ] T038 Run all five `quickstart.md` validation scenarios end-to-end
+- [X] T044 [P] Add not-found handling for invalid `searchId`/`propertyId`. Adapted
+      during implementation: the results/property pages are client components that
+      already render a clear inline message when their fetch returns 404 (satisfying
+      the requirement directly), so segment-level `not-found.tsx` files under
+      `[searchId]`/`[propertyId]` would never actually fire for that case — that
+      mechanism only triggers on framework-level route-matching failures. Added a
+      single root `app/not-found.tsx` instead, which covers genuinely unmatched URLs.
+- [X] T045 [P] Write `README.md` with setup/run instructions at the repository root
+- [X] T046 Code structure/naming review pass across `lib/` and `app/` against
+      constitution Principle V (module boundaries, naming, no god-files). No god-files
+      found (largest is `lib/db/repository.ts` at 370 lines, but it's one cohesive
+      concern — all data access — organized into clearly commented per-entity
+      sections); naming and file-per-route/page conventions are consistent with Next.js
+      App Router idioms throughout. Removed the `lint` npm script, which called
+      `next lint` despite ESLint never being installed — a broken script is worse than
+      no script.
+- [X] T047 Run the full Vitest suite (`npm test`) and confirm everything is green — 10
+      files, 33 tests, all passing.
+- [X] T048 Ran what's safely runnable without spending the user's API budget or
+      depending on unconfirmed live-endpoint availability: started a real dev server,
+      hit `/`, `/searches`, `/admin/prompts` (all 200), confirmed
+      `GET /api/admin/prompts` returns the seeded default template, submitted a real
+      search against the live Realtor.com endpoint ("Boston, MA", max $300k) which
+      returned 42 real listings with real photos, and confirmed that with no
+      `OPENAI_API_KEY` configured every property was gracefully marked `failed` with a
+      clear message (FR-011-style error handling) rather than crashing or hanging —
+      the search still reached `status: complete`. Did **not** run the actual
+      condition-scoring calls (Scenarios 1/2 fully, Scenario 4) since that needs the
+      user's own `OPENAI_API_KEY` and incurs real API cost; see the completion report
+      for how to finish this validation.
 
 ---
 
@@ -226,25 +275,28 @@ the updated instructions.
 
 ### Within Each Phase
 
-- T007 → T008 → T009 (schema → client → migration) must run in that order; T010–T015
-  can then run in parallel
-- T017 (chain) depends on T014 (model registry) and T011 (seeded prompt); T018 depends
-  on T010 (repository) and T011
-- T019 (queue) depends on T010, T017, T018
-- T020 depends on T013, T016, T010, T019
-- T021 depends on T010
-- T022 depends on T019
-- T024 depends on T021, T022
-- T028 extends the same file as T020 (`app/api/searches/route.ts`) — must run after T020
-- T027 extends the same file as T024 (`app/searches/[searchId]/page.tsx`) — must run
-  after T024
-- T030 and T034 both extend `app/layout.tsx` (created in T015) — run sequentially with
+- T007 → T008 → T009 (schema → client → migration) must run in that order
+- Each TDD pair is sequential with itself (test before its own implementation) but
+  independent pairs may run in parallel: (T010→T011), (T013→T014), T012, T015, T016 can
+  all proceed concurrently once T007–T009 land
+- (T017→T018), (T019→T020) can run in parallel; T021 depends on T011 (repository) and
+  T012 (seeded prompt)
+- (T022→T023) depends on T011, T020, T021
+- (T024→T025) depends on T014, T018, T011, T023
+- (T026→T027) depends on T011
+- T028 depends on T023
+- T030 depends on T027, T028
+- T036 extends the same file as T025 (`app/api/searches/route.ts`) — must run after T025
+- T034 extends the same file as T030 (`app/searches/[searchId]/page.tsx`) — must run
+  after T030
+- T038 and T043 both extend `app/layout.tsx` (created in T016) — run sequentially with
   respect to each other, not in parallel
 
 ### Parallel Opportunities
 
 - All Setup tasks marked [P] (T003–T006) can run together once T001/T002 land
-- Foundational tasks T010–T015 can all run in parallel once T007–T009 are done
+- Foundational TDD pairs and standalone tasks (T010–T016) can mostly run in parallel
+  once T007–T009 are done
 - Once Foundational is complete, US1, US3, and US4 phases have no cross-story file
   overlap and can be staffed in parallel (US2 touches a file US1 also touches, so is
   best sequenced right after US1)
@@ -255,10 +307,9 @@ the updated instructions.
 
 ```bash
 # After T007-T009 (schema, client, migration) complete, launch together:
-Task: "Implement repository functions in lib/db/repository.ts"
+Task: "Write failing repository tests in tests/unit/repository.test.ts, then implement lib/db/repository.ts"
 Task: "Seed a default active PromptTemplate row in lib/db/seed.ts"
-Task: "Implement anonymous session-cookie helper in lib/session.ts"
-Task: "Port the Realtor GraphQL client into lib/realtor/client.server.ts"
+Task: "Write failing Realtor client tests, then port the client into lib/realtor/client.server.ts"
 Task: "Implement the LangChain chat-model provider registry in lib/langchain/models.ts"
 Task: "Build the shared app shell/layout in app/layout.tsx"
 ```
@@ -271,18 +322,19 @@ Task: "Build the shared app shell/layout in app/layout.tsx"
 
 1. Complete Phase 1: Setup
 2. Complete Phase 2: Foundational (blocks everything)
-3. Complete Phase 3: User Story 1
-4. **STOP and VALIDATE**: run Scenario 1 from `quickstart.md`
+3. Complete Phase 3: User Story 1 (red→green through each TDD pair)
+4. **STOP and VALIDATE**: run Scenario 1 from `quickstart.md`, then `npm test`
 5. Demo if ready — this alone delivers the product's entire value proposition
 
 ### Incremental Delivery
 
 1. Setup + Foundational → foundation ready
-2. Add User Story 1 → validate with quickstart Scenario 1 → MVP demo
+2. Add User Story 1 → validate with quickstart Scenario 1 + `npm test` → MVP demo
 3. Add User Story 2 → validate with Scenario 2
 4. Add User Story 3 → validate with Scenario 3
 5. Add User Story 4 (admin) → validate with Scenario 4
-6. Polish → validate with Scenario 5 (error handling) and a full quickstart re-run
+6. Polish → validate with Scenario 5 (error handling) and a full quickstart + test-suite
+   re-run
 
 ### Parallel Team Strategy
 
@@ -299,7 +351,7 @@ With multiple developers, once Foundational is done:
 
 - [P] tasks = different files, no dependencies
 - [Story] label maps each task to its user story for traceability
-- No test-writing tasks were generated (not requested in spec.md); Vitest is wired up in
-  Setup (T004) so tests can be added later without extra configuration
+- TDD: write the failing test, confirm it fails for the expected reason, then implement
+  until it passes — don't write the implementation first and backfill the test
 - Commit after each task or logical group
 - Stop at any checkpoint to validate that story independently against `quickstart.md`
